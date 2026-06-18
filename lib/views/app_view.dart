@@ -19,7 +19,6 @@ class AppView extends GetView<AppController> {
           children: [
             const AppTopBar(),
             Expanded(child: Obx(_buildBody)),
-            _buildFooter(context),
           ],
         ),
       ),
@@ -52,30 +51,6 @@ class AppView extends GetView<AppController> {
       ),
     );
   }
-
-  Widget _buildFooter(BuildContext context) {
-    final t = context.tokens;
-    return Obx(() {
-      final n = controller.svgFiles.length;
-      final hasFolder = controller.folder.value != null;
-      final label = hasFolder ? '$n arquivo${n == 1 ? '' : 's'}' : '';
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.symmetric(horizontal: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        alignment: Alignment.centerLeft,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: kUiFontFamily,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: t.footer,
-          ),
-        ),
-      );
-    });
-  }
 }
 
 class _EmptyState extends StatelessWidget {
@@ -90,12 +65,6 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Image.asset(
-            'assets/images/logo_without_background.png',
-            width: 120,
-            fit: BoxFit.contain,
-          ),
-          const SizedBox(height: 18),
           Text(
             'Escolha uma pasta para visualizar os SVGs.',
             style: TextStyle(

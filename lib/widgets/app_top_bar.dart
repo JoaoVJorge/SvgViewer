@@ -3,20 +3,16 @@ import 'package:get/get.dart';
 
 import '../controllers/app_controller.dart';
 import '../theme.dart';
-import '../views/assets_view.dart';
 
-/// Barra superior flutuante e arredondada (identidade do Figma).
-///
-/// Substitui o `AppBar` do Material. Mantem TODAS as acoes do app
-/// (recarregar, exportar, integracao com o Windows, assets, abrir pasta,
-/// alternar tema), estilizadas no mesmo idioma visual do design.
 class AppTopBar extends GetView<AppController> {
   const AppTopBar({super.key});
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-
+    final n = controller.svgFiles.length;
+    final hasFolder = controller.folder.value != null;
+    final label = hasFolder ? '$n arquivo${n == 1 ? '' : 's'}' : '';
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
@@ -48,6 +44,21 @@ class AppTopBar extends GetView<AppController> {
               ),
             ),
           ),
+
+          hasFolder
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Text(
+                    '|  $label',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.18,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
           const Spacer(),
 
           // Acoes (reativas).
@@ -109,11 +120,6 @@ class AppTopBar extends GetView<AppController> {
                     ),
                   ],
                   child: _ghostIcon(Icons.desktop_windows_outlined, t),
-                ),
-                _GhostButton(
-                  tooltip: 'Assets',
-                  icon: Icons.collections_outlined,
-                  onTap: () => Get.to(() => const AssetsView()),
                 ),
                 _LabeledButton(
                   label: 'Abrir pasta',

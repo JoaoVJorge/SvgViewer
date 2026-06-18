@@ -20,7 +20,7 @@ const String kMonoFontFamily = 'JetBrains Mono';
 
 /// Familia principal da UI (design: Nunito). Cai para a fonte do sistema se
 /// nao estiver empacotada.
-const String kUiFontFamily = 'Nunito';
+const String kUiFontFamily = 'Bungee';
 
 // ---------------------------------------------------------------------------
 // Tokens de design que nao existem no ColorScheme (barra, botoes, sombras...).
@@ -202,13 +202,13 @@ ColorScheme _scheme(Brightness brightness, AppTokens t) {
 }
 
 ThemeData _build(Brightness brightness) {
-  final tokens = brightness == Brightness.dark ? AppTokens.dark : AppTokens.light;
+  final tokens =
+      brightness == Brightness.dark ? AppTokens.dark : AppTokens.light;
   final scheme = _scheme(brightness, tokens);
-  final baseText = (brightness == Brightness.dark
-          ? ThemeData.dark()
-          : ThemeData.light())
-      .textTheme
-      .apply(fontFamily: kUiFontFamily);
+  final baseText =
+      (brightness == Brightness.dark ? ThemeData.dark() : ThemeData.light())
+          .textTheme
+          .apply(fontFamily: kUiFontFamily);
 
   return ThemeData(
     useMaterial3: true,
@@ -253,7 +253,8 @@ ThemeData _build(Brightness brightness) {
 
     snackBarTheme: SnackBarThemeData(
       backgroundColor: tokens.topBarBg,
-      contentTextStyle: TextStyle(color: scheme.onSurface, fontFamily: kUiFontFamily),
+      contentTextStyle:
+          TextStyle(color: scheme.onSurface, fontFamily: kUiFontFamily),
       actionTextColor: scheme.onSurface,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
