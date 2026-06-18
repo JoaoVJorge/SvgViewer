@@ -1,0 +1,36 @@
+name: svg_viewer
+description: SvgViewer - visualizador de SVG para Windows.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  get: ^4.6.6
+  flutter_svg: ^2.0.10
+  file_picker: ^8.1.2
+  watcher: ^1.1.0
+  path: ^1.9.0
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+
+fonts:
+    - family: Bungee
+      fonts:
+        - asset: assets/fonts/BungeeShade-Regular.ttf
+
+flutter_launcher_icons:
+  windows:
+    generate: true
+    image_path: "assets/images/logo_without_background.png"
+    icon_size: 256
