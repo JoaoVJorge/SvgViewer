@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../controllers/app_controller.dart';
+import '../models/svg_entry.dart';
 import '../theme.dart';
 
 class AppTopBar extends GetView<AppController> {
@@ -10,9 +11,6 @@ class AppTopBar extends GetView<AppController> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final n = controller.svgFiles.length;
-    final hasFolder = controller.folder.value != null;
-    final label = hasFolder ? '$n arquivo${n == 1 ? '' : 's'}' : '';
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
@@ -30,42 +28,79 @@ class AppTopBar extends GetView<AppController> {
       ),
       child: Row(
         children: [
-          // Marca.
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Text(
-              'SVG Viewer',
-              style: TextStyle(
-                fontFamily: kBrandFontFamily,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.18,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ),
-
-          hasFolder
-              ? Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(
-                    '|  $label',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.18,
-                      color: Theme.of(context).colorScheme.onSurface,
+          // Lado esquerdo: marca, contagem e busca. Encolhe (com reticências)
+          // quando a janela e estreita, para as acoes sempre caberem.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      'SVG Viewer',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: kBrandFontFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.18,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                )
-              : const SizedBox.shrink(),
-          const Spacer(),
+                ),
+                Obx(() {
+                  if (controller.folder.value == null) {
+                    return const SizedBox.shrink();
+                  }
+                  final total = controller.svgFiles.length;
+                  final shown = controller.visible.length;
+                  final filtered = controller.query.value.trim().isNotEmpty;
+                  final label = filtered
+                      ? '$shown de $total'
+                      : '$total arquivo${total == 1 ? '' : 's'}';
+                  return Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Text(
+                        '|  $label',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -0.18,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                Obx(
+                  () => controller.folder.value == null
+                      ? const SizedBox.shrink()
+                      : const Flexible(
+                          flex: 2,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 16),
+                            child: _SearchField(),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
 
           // Acoes (reativas).
           Obx(() {
             final hasFolder = controller.folder.value != null;
             final exporting = controller.exporting.value;
             final dark = controller.isDark.value;
+            final recursive = controller.recursive.value;
+            final ascending = controller.ascending.value;
+            final sortMode = controller.sortMode.value;
 
             return Wrap(
               spacing: 10,
@@ -78,24 +113,48 @@ class AppTopBar extends GetView<AppController> {
                     onTap: controller.scan,
                   ),
                 if (hasFolder)
-                  _GhostPopup<bool>(
-                    tooltip: 'Exportar PNGs',
-                    enabled: !exporting,
-                    onSelected: (bake) =>
-                        controller.exportAllPng(bakeCheckerboard: bake),
-                    items: const [
-                      PopupMenuItem(
-                        value: false,
-                        child: Text('Exportar PNG (fundo transparente)'),
-                      ),
-                      PopupMenuItem(
-                        value: true,
-                        child: Text('Exportar PNG (com fundo xadrez)'),
+                  _GhostButton(
+                    tooltip: recursive
+                        ? 'Incluindo subpastas (clique para desligar)'
+                        : 'Incluir subpastas',
+                    icon: recursive
+                        ? Icons.account_tree
+                        : Icons.account_tree_outlined,
+                    onTap: controller.toggleRecursive,
+                  ),
+                if (hasFolder)
+                  _GhostPopup<Object>(
+                    tooltip: 'Ordenar',
+                    onSelected: (v) {
+                      if (v is SortMode) {
+                        controller.setSortMode(v);
+                      } else {
+                        controller.toggleAscending();
+                      }
+                    },
+                    items: [
+                      for (final m in SortMode.values)
+                        CheckedPopupMenuItem<Object>(
+                          value: m,
+                          checked: m == sortMode,
+                          child: Text(m.label),
+                        ),
+                      const PopupMenuDivider(),
+                      PopupMenuItem<Object>(
+                        value: 'direction',
+                        child: Text(ascending
+                            ? 'Ordem: crescente'
+                            : 'Ordem: decrescente'),
                       ),
                     ],
-                    child: exporting
-                        ? const _Spinner()
-                        : _ghostIcon(Icons.download, t),
+                    child: _ghostIcon(Icons.sort, t),
+                  ),
+                if (hasFolder && exporting) const _ExportProgress(),
+                if (hasFolder && !exporting)
+                  _GhostButton(
+                    tooltip: 'Exportar PNGs…',
+                    icon: Icons.download,
+                    onTap: controller.exportAllPng,
                   ),
                 _GhostPopup<WinAction>(
                   tooltip: 'Integração com o Windows',
@@ -299,17 +358,84 @@ class _ButtonShell extends StatelessWidget {
   }
 }
 
-class _Spinner extends StatelessWidget {
-  const _Spinner();
+/// Progresso da exportação ("12/80") com botão de cancelar.
+class _ExportProgress extends GetView<AppController> {
+  const _ExportProgress();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 18,
-      height: 18,
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        color: context.tokens.icon,
+    final t = context.tokens;
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      decoration: shellDecoration(t),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2, color: t.icon),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '${controller.exportDone.value}/${controller.exportTotal.value}',
+            style: TextStyle(
+              fontFamily: kMonoFontFamily,
+              fontSize: 13,
+              color: t.buttonText,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Cancelar exportação',
+            iconSize: 18,
+            color: t.icon,
+            onPressed: controller.cancelExport,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Campo de busca por nome (filtra a grade enquanto digita). Ctrl+F foca.
+class _SearchField extends GetView<AppController> {
+  const _SearchField();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: SizedBox(
+        height: 40,
+        child: TextField(
+          controller: controller.searchText,
+          focusNode: controller.searchFocus,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 14,
+            color: t.buttonText,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Buscar…',
+            hintStyle: TextStyle(color: t.textDim),
+            prefixIcon: Icon(Icons.search, size: 18, color: t.icon),
+            isDense: true,
+            filled: true,
+            fillColor: t.buttonBg,
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(11),
+              borderSide: BorderSide(color: t.buttonBorder),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(11),
+              borderSide: BorderSide(color: t.buttonBorder),
+            ),
+          ),
+        ),
       ),
     );
   }

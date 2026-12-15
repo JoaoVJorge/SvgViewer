@@ -13,10 +13,10 @@ import 'package:flutter/material.dart';
 // um ThemeExtension consumido pelos widgets via Theme.of(context).
 // =====================================================================
 
-/// Familia monoespacada usada nos rotulos "SVG" dos cards (design: JetBrains
-/// Mono). Se a fonte nao estiver empacotada em assets/fonts/, o Flutter cai
-/// para a monoespacada do sistema automaticamente.
-const String kMonoFontFamily = 'JetBrains Mono';
+/// Familia monoespacada dos rotulos dos cards. Usa a fonte monoespacada do
+/// proprio Windows (Consolas) em vez de empacotar uma; se nao existir (outro
+/// sistema), o Flutter cai para a fonte padrao.
+const String kMonoFontFamily = 'Consolas';
 
 /// Familia principal da UI (design: Nunito). Cai para a fonte do sistema se
 /// nao estiver empacotada.

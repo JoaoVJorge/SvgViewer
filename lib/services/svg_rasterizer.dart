@@ -11,28 +11,51 @@ import '../widgets/checkerboard_painter.dart';
 // Rasterizacao (preview dentro do app / exportacao para PNG)
 // ---------------------------------------------------------------------------
 
-/// Rasteriza o SVG em um canvas quadrado de [maxSide] x [maxSide], com o
-/// desenho escalado (mantendo proporcao) e centralizado.
-Future<ui.Image> rasterizeSvg(String svgSource, {double maxSide = 1024}) async {
+/// Tamanho intrínseco do desenho (viewBox/width/height), ou 512x512 se o SVG
+/// não declara um tamanho utilizável.
+Future<Size> svgIntrinsicSize(String svgSource) async {
+  final info = await vg.loadPicture(SvgStringLoader(svgSource), null);
+  try {
+    return _usableSize(info.size);
+  } finally {
+    info.picture.dispose();
+  }
+}
+
+Size _usableSize(Size size) =>
+    size.isEmpty || !size.isFinite ? const Size(512, 512) : size;
+
+/// Rasteriza o SVG com o lado maior igual a [maxSide] pixels (mantendo a
+/// proporção).
+///
+/// Com [squareCanvas] (padrão) o canvas é quadrado e o desenho fica
+/// centralizado nele — o que as miniaturas esperam. Sem ele, o canvas tem a
+/// proporção real do desenho, sem margem.
+Future<ui.Image> rasterizeSvg(
+  String svgSource, {
+  double maxSide = 1024,
+  bool squareCanvas = true,
+}) async {
   final pictureInfo = await vg.loadPicture(SvgStringLoader(svgSource), null);
   try {
-    var size = pictureInfo.size;
-    if (size.isEmpty || !size.isFinite) {
-      size = const Size(512, 512);
-    }
+    final size = _usableSize(pictureInfo.size);
     final side = maxSide.clamp(1, 8192).roundToDouble();
     final scale = side / size.longestSide;
+
+    final w = squareCanvas ? side : (size.width * scale).roundToDouble();
+    final h = squareCanvas ? side : (size.height * scale).roundToDouble();
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.translate(
-      (side - size.width * scale) / 2,
-      (side - size.height * scale) / 2,
+      (w - size.width * scale) / 2,
+      (h - size.height * scale) / 2,
     );
     canvas.scale(scale);
     canvas.drawPicture(pictureInfo.picture);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(side.round(), side.round());
+    final image = await picture.toImage(
+        w.round().clamp(1, 8192), h.round().clamp(1, 8192));
     picture.dispose();
     return image;
   } finally {
@@ -44,8 +67,13 @@ Future<ui.Image> rasterizeSvgWithCheckerboard(
   String svgSource, {
   double maxSide = 1024,
   double cellSize = 12,
+  bool squareCanvas = true,
 }) async {
-  final svgImage = await rasterizeSvg(svgSource, maxSide: maxSide);
+  final svgImage = await rasterizeSvg(
+    svgSource,
+    maxSide: maxSide,
+    squareCanvas: squareCanvas,
+  );
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   final w = svgImage.width.toDouble();
@@ -67,22 +95,44 @@ Future<Uint8List> imageToPng(ui.Image image) async {
 }
 
 // ---------------------------------------------------------------------------
-// Cache de miniaturas: recarregar a pasta nao re-rasteriza arquivos que nao
-// mudaram. As imagens cacheadas NAO devem ser dispostas por quem as consome.
+// Cache de miniaturas (LRU): recarregar a pasta nao re-rasteriza arquivos que
+// nao mudaram, e as miniaturas usadas por ultimo (as visiveis) sao as ultimas
+// a sair. As imagens cacheadas NAO devem ser dispostas por quem as consome.
 // ---------------------------------------------------------------------------
 
 const _thumbCacheMax = 256;
+
+// O literal de mapa preserva a ordem de insercao: o primeiro e o menos
+// recente.
 final _thumbCache = <String, Future<ui.Image>>{};
 
 Future<ui.Image> thumbnailFor(SvgEntry entry, {double maxSide = 256}) {
-  if (_thumbCache.length >= _thumbCacheMax &&
-      !_thumbCache.containsKey(entry.cacheKey)) {
-    // Evicao FIFO sem dispose: a imagem pode ainda estar na tela; o
-    // finalizer do engine libera a memoria quando nada mais a referencia.
+  final key = entry.cacheKey;
+
+  final hit = _thumbCache.remove(key);
+  if (hit != null) {
+    _thumbCache[key] = hit; // reinsere: passa a ser o mais recente
+    return hit;
+  }
+
+  if (_thumbCache.length >= _thumbCacheMax) {
+    // Sem dispose: a imagem pode ainda estar na tela; o finalizer do engine
+    // libera a memoria quando nada mais a referencia.
     _thumbCache.remove(_thumbCache.keys.first);
   }
-  return _thumbCache.putIfAbsent(entry.cacheKey, () async {
+
+  final future = () async {
     final source = await entry.file.readAsString();
     return rasterizeSvg(source, maxSide: maxSide);
+  }();
+  _thumbCache[key] = future;
+  // Falhas nao ficam no cache: um novo build tenta de novo (ex.: o arquivo
+  // estava sendo gravado).
+  future.then<void>((_) {}, onError: (Object _) {
+    _thumbCache.remove(key);
   });
+  return future;
 }
+
+/// Esvazia o cache (usado em testes).
+void clearThumbnailCache() => _thumbCache.clear();
