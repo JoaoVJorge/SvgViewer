@@ -32,6 +32,9 @@ class AppView extends GetView<AppController> {
 
     final files = controller.svgFiles;
     if (files.isEmpty) {
+      if (controller.scanning.value) {
+        return const Center(child: CircularProgressIndicator());
+      }
       return const _CenterHint('Nenhum .svg nesta pasta.');
     }
 

@@ -2,13 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'controllers/app_controller.dart';
 import 'theme.dart';
 import 'views/app_view.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
 
   // Duplo clique em um .svg no Explorer (com a associacao instalada)
   // chega aqui como argumento: abre direto no visualizador.
@@ -20,7 +22,7 @@ void main(List<String> args) {
     }
   }
 
-  Get.put(AppController(initialFile: initialFile));
+  Get.put(AppController(prefs: prefs, initialFile: initialFile));
   runApp(const SvgViewerApp());
 }
 
@@ -34,7 +36,9 @@ class SvgViewerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: lightTheme,
       darkTheme: darkTheme,
-      themeMode: ThemeMode.dark,
+      themeMode: Get.find<AppController>().isDark.value
+          ? ThemeMode.dark
+          : ThemeMode.light,
       home: const AppView(),
     );
   }

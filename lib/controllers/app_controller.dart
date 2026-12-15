@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watcher/watcher.dart';
 
 import '../models/svg_entry.dart';
@@ -17,7 +18,16 @@ enum WinAction { associate, unassociate, installThumbs, uninstallThumbs }
 /// Controla o estado e as acoes da tela principal (escolha de pasta,
 /// varredura de SVGs, exportacao, tema e integracao com o Windows).
 class AppController extends GetxController {
-  AppController({this.initialFile});
+  AppController({required this.prefs, this.initialFile});
+
+  static const _kDarkKey = 'isDark';
+  static const _kFolderKey = 'lastFolder';
+
+  /// Espera após o último evento do watcher antes de varrer a pasta de novo
+  /// (salvar vários arquivos seguidos gera uma rajada de eventos).
+  static const _scanDebounce = Duration(milliseconds: 300);
+
+  final SharedPreferences prefs;
 
   /// Arquivo passado por argumento (duplo clique em um .svg no Explorer).
   final String? initialFile;
@@ -25,9 +35,15 @@ class AppController extends GetxController {
   final Rxn<String> folder = Rxn<String>();
   final RxList<SvgEntry> svgFiles = <SvgEntry>[].obs;
   final RxBool exporting = false.obs;
-  final RxBool isDark = true.obs;
+  final RxBool scanning = false.obs;
+  late final RxBool isDark = (prefs.getBool(_kDarkKey) ?? true).obs;
 
   StreamSubscription<WatchEvent>? _watchSub;
+  Timer? _debounce;
+
+  /// Incrementa a cada varredura; descarta resultados de varreduras antigas
+  /// (ex.: o usuário trocou de pasta no meio de uma varredura).
+  int _scanGen = 0;
 
   /// Titulo reativo da AppBar.
   String get title {
@@ -38,6 +54,7 @@ class AppController extends GetxController {
 
   void toggleTheme() {
     isDark.toggle();
+    prefs.setBool(_kDarkKey, isDark.value);
     Get.changeThemeMode(isDark.value ? ThemeMode.dark : ThemeMode.light);
   }
 
@@ -45,7 +62,13 @@ class AppController extends GetxController {
   void onInit() {
     super.onInit();
     final f = initialFile;
-    if (f != null) setFolder(p.dirname(f));
+    if (f != null) {
+      setFolder(p.dirname(f));
+      return;
+    }
+    // Sem arquivo de entrada: reabre a última pasta, se ainda existir.
+    final last = prefs.getString(_kFolderKey);
+    if (last != null && Directory(last).existsSync()) setFolder(last);
   }
 
   @override
@@ -59,6 +82,7 @@ class AppController extends GetxController {
   @override
   void onClose() {
     _watchSub?.cancel();
+    _debounce?.cancel();
     super.onClose();
   }
 
@@ -71,27 +95,46 @@ class AppController extends GetxController {
 
   void setFolder(String dir) {
     _watchSub?.cancel();
+    _debounce?.cancel();
     folder.value = dir;
+    svgFiles.clear();
+    prefs.setString(_kFolderKey, dir);
     scan();
     _watchSub = DirectoryWatcher(dir).events.listen((event) {
-      if (event.path.toLowerCase().endsWith('.svg')) scan();
+      if (event.path.toLowerCase().endsWith('.svg')) _scheduleScan();
     });
   }
 
-  void scan() {
+  void _scheduleScan() {
+    _debounce?.cancel();
+    _debounce = Timer(_scanDebounce, scan);
+  }
+
+  /// Varre a pasta sem bloquear a UI. Chamadas concorrentes: vale a última.
+  Future<void> scan() async {
     final dir = folder.value;
     if (dir == null) return;
-    final entries = Directory(dir)
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.toLowerCase().endsWith('.svg'))
-        .map(SvgEntry.new)
-        .toList()
-      ..sort((a, b) => p
+    _debounce?.cancel();
+    final gen = ++_scanGen;
+    scanning.value = true;
+    try {
+      final files = <File>[];
+      await for (final e in Directory(dir).list()) {
+        if (e is File && e.path.toLowerCase().endsWith('.svg')) files.add(e);
+      }
+      final entries = await Future.wait(files.map(SvgEntry.load));
+      if (gen != _scanGen) return;
+      entries.sort((a, b) => p
           .basename(a.file.path)
           .toLowerCase()
           .compareTo(p.basename(b.file.path).toLowerCase()));
-    svgFiles.assignAll(entries);
+      svgFiles.assignAll(entries);
+    } on FileSystemException {
+      // Pasta removida/inacessível, ou arquivo apagado durante a varredura.
+      if (gen == _scanGen) svgFiles.clear();
+    } finally {
+      if (gen == _scanGen) scanning.value = false;
+    }
   }
 
   Future<void> exportAllPng({required bool bakeCheckerboard}) async {

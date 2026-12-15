@@ -20,7 +20,11 @@ const String kMonoFontFamily = 'JetBrains Mono';
 
 /// Familia principal da UI (design: Nunito). Cai para a fonte do sistema se
 /// nao estiver empacotada.
-const String kUiFontFamily = 'Bungee';
+const String kUiFontFamily = 'Nunito';
+
+/// Fonte decorativa (Bungee Shade, empacotada em assets/fonts/): so para a
+/// marca no topo. Usada em textos pequenos ela perde a legibilidade.
+const String kBrandFontFamily = 'Bungee';
 
 // ---------------------------------------------------------------------------
 // Tokens de design que nao existem no ColorScheme (barra, botoes, sombras...).

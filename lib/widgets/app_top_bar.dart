@@ -36,7 +36,7 @@ class AppTopBar extends GetView<AppController> {
             child: Text(
               'SVG Viewer',
               style: TextStyle(
-                fontFamily: kUiFontFamily,
+                fontFamily: kBrandFontFamily,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.18,
